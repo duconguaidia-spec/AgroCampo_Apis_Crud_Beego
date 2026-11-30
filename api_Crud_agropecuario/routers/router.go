@@ -16,6 +16,7 @@ import (
 func init() {
 	beego.Router("/v1/sector/", &controllers.SectorController{}, "get:Get")
 	beego.Router("/v1/cotizaciones/", &controllers.SectorController{}, "get:Cotizaciones")
+	beego.Router("/v1/sincronizar-precios/", &controllers.SectorController{}, "post:SincronizarPrecios")
 	beego.Router("/v1/precio-subasta/", &controllers.PrecioSubastaController{}, "post:Post")
 	ns := beego.NewNamespace("/v1",
 

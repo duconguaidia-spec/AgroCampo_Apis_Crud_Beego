@@ -16,6 +16,7 @@ type Subasta struct {
 	FechaSubasta      time.Time `orm:"column(fecha_subasta);type(date)" json:"fecha_subasta"`
 	Ubicacion         string    `orm:"column(ubicacion);null" json:"ubicacion"`
 	Nombre            string    `orm:"column(nombre);null" json:"nombre"`
+	Origen            string    `orm:"column(origen)" json:"origen,omitempty"`
 	Activo            bool      `orm:"column(activo)" json:"activo"`
 	FechaCreacion     time.Time `orm:"column(fecha_creacion);type(datetime);auto_now_add" json:"fecha_creacion"`
 	FechaModificacion time.Time `orm:"column(fecha_modificacion);type(datetime);auto_now" json:"fecha_modificacion"`
@@ -40,6 +41,7 @@ func AddSubasta(m *Subasta) (id int64, err error) {
 	}
 
 	m.Id = 0
+	m.Origen = ""
 	m.Activo = true
 
 	o := orm.NewOrm()
@@ -128,6 +130,10 @@ func UpdateSubastaById(m *Subasta) (err error) {
 	if err = o.Read(&v); err != nil {
 		return err
 	}
+	if v.Origen != "" {
+		return ErrSoloLectura
+	}
+	m.Origen = ""
 	if !v.Activo {
 		return errors.New("la subasta esta eliminada")
 	}
@@ -152,6 +158,9 @@ func DeleteSubasta(id int) (err error) {
 	v := Subasta{Id: id}
 	if err = o.Read(&v); err != nil {
 		return err
+	}
+	if v.Origen != "" {
+		return ErrSoloLectura
 	}
 	if !v.Activo {
 		return errors.New("la subasta ya estaba eliminada")

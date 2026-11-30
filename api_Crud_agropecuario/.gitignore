@@ -3,3 +3,4 @@
 *.exe~
 swagger.zip
 swagger/
+/bin/sincronizar-precios.log
