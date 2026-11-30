@@ -14,6 +14,7 @@ import (
 type CategoriaGanado struct {
 	Id                int       `orm:"column(id);pk;auto" json:"id"`
 	Nombre            string    `orm:"column(nombre)" json:"nombre"`
+	Origen            string    `orm:"column(origen)" json:"origen,omitempty"`
 	Descripcion       string    `orm:"column(descripcion);null" json:"descripcion,omitempty"`
 	Activo            bool      `orm:"column(activo)" json:"activo"`
 	FechaCreacion     time.Time `orm:"column(fecha_creacion);type(datetime);auto_now_add" json:"fecha_creacion"`
@@ -32,6 +33,7 @@ func init() {
 // AddCategoriaGanado inserta una categoria nueva
 func AddCategoriaGanado(m *CategoriaGanado) (id int64, err error) {
 	m.Nombre = strings.TrimSpace(m.Nombre)
+	m.Origen = ""
 	if m.Nombre == "" {
 		return 0, errors.New("falta el nombre")
 	}
@@ -40,7 +42,7 @@ func AddCategoriaGanado(m *CategoriaGanado) (id int64, err error) {
 
 	// en la base no puede haber dos categorias con el mismo nombre
 	existente := CategoriaGanado{}
-	err = o.QueryTable(new(CategoriaGanado)).Filter("nombre", m.Nombre).One(&existente)
+	err = o.QueryTable(new(CategoriaGanado)).Filter("origen", "").Filter("nombre", m.Nombre).One(&existente)
 
 	if err == nil {
 		if existente.Activo {
@@ -144,6 +146,10 @@ func UpdateCategoriaGanadoById(m *CategoriaGanado) (err error) {
 	if err = o.Read(&v); err != nil {
 		return err
 	}
+	if v.Origen != "" {
+		return ErrSoloLectura
+	}
+	m.Origen = ""
 	if !v.Activo {
 		return errors.New("la categoria esta eliminada")
 	}
@@ -167,6 +173,9 @@ func DeleteCategoriaGanado(id int) (err error) {
 	v := CategoriaGanado{Id: id}
 	if err = o.Read(&v); err != nil {
 		return err
+	}
+	if v.Origen != "" {
+		return ErrSoloLectura
 	}
 	if !v.Activo {
 		return errors.New("la categoria ya estaba eliminada")

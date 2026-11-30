@@ -1,7 +1,12 @@
 package controllers
 
 import (
+	"API_CRUD_AGROPECUARIO/models"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"net/http"
+
 	"github.com/beego/beego/v2/client/orm"
 	beego "github.com/beego/beego/v2/server/web"
 )
@@ -9,6 +14,10 @@ import (
 type SectorController struct{ beego.Controller }
 
 func (c *SectorController) Cotizaciones() {
+	if c.GetString("vista") == "panel" {
+		c.estadisticasGanado()
+		return
+	}
 	db, err := orm.GetDB()
 	var datos []byte
 	if err == nil {
@@ -54,6 +63,21 @@ func (c *PrecioSubastaController) Post() {
 	if json.Unmarshal(c.Ctx.Input.RequestBody, &datos) != nil || datos.Subasta <= 0 || datos.Categoria <= 0 || datos.Precio <= 0 || datos.Precio >= 1e10 {
 		c.Ctx.Output.SetStatus(400)
 		c.Data["json"] = map[string]any{"success": false, "message": "Revisa la subasta, categoría y precio"}
+		c.ServeJSON()
+		return
+	}
+	if err := models.ValidarPrecioPropio(c.Ctx.Request.Context(), datos.Subasta, datos.Categoria); err != nil {
+		switch {
+		case errors.Is(err, models.ErrSoloLectura):
+			c.Ctx.Output.SetStatus(http.StatusForbidden)
+			c.Data["json"] = map[string]any{"success": false, "message": err.Error()}
+		case errors.Is(err, sql.ErrNoRows):
+			c.Ctx.Output.SetStatus(http.StatusBadRequest)
+			c.Data["json"] = map[string]any{"success": false, "message": "Revisa la subasta y la categoría"}
+		default:
+			c.Ctx.Output.SetStatus(http.StatusInternalServerError)
+			c.Data["json"] = map[string]any{"success": false}
+		}
 		c.ServeJSON()
 		return
 	}
