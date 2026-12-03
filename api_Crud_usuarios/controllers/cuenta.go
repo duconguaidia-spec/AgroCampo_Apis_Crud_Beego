@@ -29,6 +29,18 @@ type cuentaDatos struct {
 	Token      string   `json:"token,omitempty"`
 }
 
+const (
+	versionTerminosRegistro   = "1.1"
+	versionPrivacidadRegistro = "1.1"
+)
+
+type aceptacionesRegistro struct {
+	Terminos          bool   `json:"terminos"`
+	Privacidad        bool   `json:"privacidad"`
+	VersionTerminos   string `json:"version_terminos"`
+	VersionPrivacidad string `json:"version_privacidad"`
+}
+
 func (c *CuentaController) resultado(status int, datos interface{}, mensaje string) {
 	c.Ctx.Output.SetStatus(status)
 	c.Data["json"] = map[string]interface{}{"success": status < 400, "data": datos, "message": mensaje}
@@ -41,11 +53,15 @@ func (c *CuentaController) Operar() {
 		c.resultado(403, nil, "El CRUD de usuarios requiere la clave interna de la MID")
 		return
 	}
-	var d cuentaDatos
-	if json.Unmarshal(c.Ctx.Input.RequestBody, &d) != nil {
+	var entrada struct {
+		cuentaDatos
+		Aceptaciones *aceptacionesRegistro `json:"aceptaciones"`
+	}
+	if json.Unmarshal(c.Ctx.Input.RequestBody, &entrada) != nil {
 		c.resultado(400, nil, "Datos inválidos")
 		return
 	}
+	d := entrada.cuentaDatos
 	db, err := orm.GetDB()
 	if err != nil {
 		c.resultado(500, nil, "Base de usuarios no disponible")
@@ -63,6 +79,15 @@ func (c *CuentaController) Operar() {
 		}
 		c.resultado(200, total, "")
 	case "registro":
+		aceptaciones := entrada.Aceptaciones
+		if aceptaciones == nil || !aceptaciones.Terminos || !aceptaciones.Privacidad {
+			c.resultado(400, nil, "Acepta los términos y autoriza el tratamiento de datos para crear tu cuenta")
+			return
+		}
+		if aceptaciones.VersionTerminos != versionTerminosRegistro || aceptaciones.VersionPrivacidad != versionPrivacidadRegistro {
+			c.resultado(409, nil, "Recarga la página y revisa la versión vigente de los documentos")
+			return
+		}
 		correo, err := mail.ParseAddress(d.Correo)
 		if err != nil || correo.Address != d.Correo || strings.TrimSpace(d.Nombre) == "" || strings.TrimSpace(d.Apellido) == "" || len(d.Contrasena) < 8 || len(d.Contrasena) > 72 || (d.Rol != "usuario" && d.Rol != "veterinario") {
 			c.resultado(400, nil, "Revisa nombre, correo, rol y contraseña")
@@ -73,7 +98,7 @@ func (c *CuentaController) Operar() {
 			c.resultado(500, nil, "No se pudo preparar la contraseña")
 			return
 		}
-		err = db.QueryRowContext(ctx, consultaRegistro, d.Nombre, d.Apellido, d.Correo, d.Telefono, string(hash), d.Rol).Scan(&d.ID)
+		d.ID, err = registrarCuenta(ctx, db, d, string(hash), *aceptaciones)
 		if errors.Is(err, sql.ErrNoRows) {
 			c.resultado(409, nil, "El correo ya está registrado o el rol no está disponible")
 			return

@@ -60,6 +60,30 @@ func ConfigurarAlmacenContrasenas() error {
 	return nil
 }
 
+func registrarCuenta(ctx context.Context, db *sql.DB, datos cuentaDatos, hash string, aceptaciones aceptacionesRegistro) (int, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var id int
+	err = tx.QueryRowContext(ctx, consultaRegistro, datos.Nombre, datos.Apellido, datos.Correo, datos.Telefono, hash, datos.Rol).Scan(&id)
+	if err != nil {
+		return 0, err
+	}
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO usuarios.aceptaciones_legales (usuario_id, documento, version)
+		VALUES ($1, 'terminos', $2), ($1, 'privacidad', $3)`, id, aceptaciones.VersionTerminos, aceptaciones.VersionPrivacidad)
+	if err != nil {
+		return 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
 func restablecerContrasena(ctx context.Context, db *sql.DB, tokenHash, hash string) (int, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
