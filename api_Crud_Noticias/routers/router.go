@@ -15,6 +15,7 @@ import (
 
 func init() {
 	beego.Router("/v1/categorias/", &controllers.CatalogoController{}, "get:Get")
+	beego.Router("/v1/noticias/:id", &controllers.NoticiasController{}, "patch:Editar")
 	ns := beego.NewNamespace("/v1",
 
 		beego.NSNamespace("/noticias",
