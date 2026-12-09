@@ -3,9 +3,12 @@ package controllers
 import (
 	"API_CRUD_NOTICIAS/models"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/beego/beego/v2/client/orm"
 	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
@@ -142,6 +145,9 @@ func (c *NoticiasController) GetAll() {
 // @Failure 403 :id is not int
 // @router /:id [put]
 func (c *NoticiasController) Put() {
+	if !c.autorizarGestionInterna() {
+		return
+	}
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.Atoi(idStr)
 	v := models.Noticias{Id: id}
@@ -165,12 +171,22 @@ func (c *NoticiasController) Put() {
 // @Failure 403 id is empty
 // @router /:id [delete]
 func (c *NoticiasController) Delete() {
-	idStr := c.Ctx.Input.Param(":id")
-	id, _ := strconv.Atoi(idStr)
-	if err := models.DeleteNoticias(id); err == nil {
-		c.Data["json"] = map[string]interface{}{"success": true, "status":200, "Message": "Peticion exitosa Delete", "id": id}
-	} else {
-		c.Data["json"] = map[string]interface{}{"success": false, "status":400, "Message": "Error en el servidor Delete: La solicitud contiene un parametro incorrecto o no existe el recurso solicitado"}
+	if !c.autorizarGestionInterna() {
+		return
 	}
-	c.ServeJSON()
+	id, err := strconv.Atoi(c.Ctx.Input.Param(":id"))
+	if err != nil || id <= 0 {
+		c.responderGestion(http.StatusBadRequest, "ID de noticia inválido", nil)
+		return
+	}
+	switch err := models.DeleteNoticias(id); {
+	case errors.Is(err, orm.ErrNoRows):
+		c.responderGestion(http.StatusNotFound, "Noticia no encontrada", nil)
+	case err != nil:
+		logs.Error(err)
+		c.responderGestion(http.StatusInternalServerError, "No fue posible eliminar la noticia", nil)
+	default:
+		c.Data["json"] = map[string]interface{}{"success": true, "status": 200, "Message": "Peticion exitosa Delete", "id": id}
+		c.ServeJSON()
+	}
 }

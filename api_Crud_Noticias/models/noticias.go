@@ -149,15 +149,10 @@ func UpdateNoticiasById(m *Noticias) (err error) {
 
 // DeleteNoticias deletes Noticias by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteNoticias(id int) (err error) {
-	o := orm.NewOrm()
-	v := Noticias{Id: id}
-	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&Noticias{Id: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
-		}
+func DeleteNoticias(id int) error {
+	filas, err := orm.NewOrm().Delete(&Noticias{Id: id})
+	if err == nil && filas == 0 {
+		return orm.ErrNoRows
 	}
-	return
+	return err
 }
