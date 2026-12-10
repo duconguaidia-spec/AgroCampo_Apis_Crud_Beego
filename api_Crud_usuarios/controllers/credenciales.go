@@ -30,8 +30,8 @@ func ConfigurarAlmacenContrasenas() error {
 	}
 	if contrasenaEnUsuario {
 		consultaRegistro = `
-			INSERT INTO usuarios.usuarios (nombre, apellido, correo, telefono, password_hash, rol_id)
-			SELECT $1, $2, $3, $4, $5, id FROM usuarios.roles WHERE nombre = $6 AND activo
+			INSERT INTO usuarios.usuarios (nombre, apellido, correo, telefono, password_hash, rol_id, verificado)
+			SELECT $1, $2, $3, $4, $5, id, true FROM usuarios.roles WHERE nombre = $6 AND activo
 			ON CONFLICT (correo) DO NOTHING RETURNING id`
 		consultaLogin = `
 			SELECT u.id, u.nombre, u.apellido, r.nombre, u.password_hash
@@ -42,8 +42,8 @@ func ConfigurarAlmacenContrasenas() error {
 
 	consultaRegistro = `
 		WITH nuevo AS (
-			INSERT INTO usuarios.usuarios (nombre, apellido, correo, telefono, rol_id)
-			SELECT $1, $2, $3, $4, id FROM usuarios.roles WHERE nombre = $6 AND activo
+			INSERT INTO usuarios.usuarios (nombre, apellido, correo, telefono, rol_id, verificado)
+			SELECT $1, $2, $3, $4, id, true FROM usuarios.roles WHERE nombre = $6 AND activo
 			ON CONFLICT (correo) DO NOTHING RETURNING id
 		)
 		INSERT INTO usuarios."Contrasena" (id_usuario, contrasena_hash)
@@ -67,6 +67,10 @@ func registrarCuenta(ctx context.Context, db *sql.DB, datos cuentaDatos, hash st
 	}
 	defer tx.Rollback()
 
+	if err := validarCodigoCorreo(ctx, tx, datos.Correo, "registro", datos.Token); err != nil {
+		return 0, err
+	}
+
 	var id int
 	err = tx.QueryRowContext(ctx, consultaRegistro, datos.Nombre, datos.Apellido, datos.Correo, datos.Telefono, hash, datos.Rol).Scan(&id)
 	if err != nil {
@@ -84,7 +88,7 @@ func registrarCuenta(ctx context.Context, db *sql.DB, datos cuentaDatos, hash st
 	return id, nil
 }
 
-func restablecerContrasena(ctx context.Context, db *sql.DB, tokenHash, hash string) (int, error) {
+func restablecerContrasena(ctx context.Context, db *sql.DB, correo, tokenHash, hash string) (int, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -92,10 +96,18 @@ func restablecerContrasena(ctx context.Context, db *sql.DB, tokenHash, hash stri
 	defer tx.Rollback()
 
 	var id int
-	err = tx.QueryRowContext(ctx, `
-		UPDATE usuarios.tokens_recuperacion SET usado_en = now()
-		WHERE token_hash = $1 AND usado_en IS NULL AND expira_en > now()
-		RETURNING usuario_id`, tokenHash).Scan(&id)
+	if correo != "" {
+		if err := validarCodigoCorreo(ctx, tx, correo, "recuperacion", tokenHash); err != nil {
+			return 0, err
+		}
+		err = tx.QueryRowContext(ctx, `
+			SELECT id FROM usuarios.usuarios WHERE correo = $1 AND activo FOR UPDATE`, correo).Scan(&id)
+	} else {
+		err = tx.QueryRowContext(ctx, `
+			UPDATE usuarios.tokens_recuperacion SET usado_en = now()
+			WHERE token_hash = $1 AND usado_en IS NULL AND expira_en > now()
+			RETURNING usuario_id`, tokenHash).Scan(&id)
+	}
 	if err != nil {
 		return 0, err
 	}
