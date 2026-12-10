@@ -99,6 +99,10 @@ func (c *CuentaController) Operar() {
 			return
 		}
 		d.ID, err = registrarCuenta(ctx, db, d, string(hash), *aceptaciones)
+		if errors.Is(err, errCodigoCorreo) {
+			c.resultado(400, nil, "Código inválido o expirado. Puedes solicitar otro.")
+			return
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			c.resultado(409, nil, "El correo ya está registrado o el rol no está disponible")
 			return
@@ -165,14 +169,14 @@ func (c *CuentaController) Operar() {
 			return
 		}
 		c.resultado(200, nil, "")
-	case "crear-token":
-		res, err := db.ExecContext(ctx, `INSERT INTO usuarios.tokens_recuperacion(usuario_id,token_hash,expira_en) SELECT id,$2,now()+interval '15 minutes' FROM usuarios.usuarios WHERE correo=$1 AND activo`, d.Correo, d.Token)
+	case "codigo-registro", "codigo-recuperacion":
+		proposito := strings.TrimPrefix(c.Ctx.Input.Param(":accion"), "codigo-")
+		guardado, err := guardarCodigoCorreo(ctx, db, d.Correo, proposito, d.Token)
 		if err != nil {
-			c.resultado(500, nil, "No se pudo preparar la recuperación")
+			c.resultado(500, nil, "No se pudo guardar el código de correo")
 			return
 		}
-		n, _ := res.RowsAffected()
-		c.resultado(200, map[string]bool{"encontrada": n == 1}, "")
+		c.resultado(200, map[string]bool{"guardado": guardado}, "")
 	case "restablecer":
 		if len(d.Contrasena) < 8 || len(d.Contrasena) > 72 {
 			c.resultado(400, nil, "La contraseña debe tener entre 8 y 72 bytes")
@@ -183,9 +187,9 @@ func (c *CuentaController) Operar() {
 			c.resultado(500, nil, "No se pudo preparar la contraseña")
 			return
 		}
-		d.ID, err = restablecerContrasena(ctx, db, d.Token, string(hash))
-		if errors.Is(err, sql.ErrNoRows) {
-			c.resultado(400, nil, "Enlace inválido o expirado")
+		d.ID, err = restablecerContrasena(ctx, db, d.Correo, d.Token, string(hash))
+		if errors.Is(err, errCodigoCorreo) || errors.Is(err, sql.ErrNoRows) {
+			c.resultado(400, nil, "Código o enlace inválido o expirado. Puedes solicitar otro código.")
 			return
 		}
 		if err != nil {
